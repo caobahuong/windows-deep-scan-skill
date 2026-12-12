@@ -82,7 +82,7 @@ về máy có Claude và nói: *"đọc kết quả quét trong thư mục `<đ�
 | `-OutDir <thư mục>` | `Documents\DeepScan-<máy>-<thời gian>` | Nơi lưu kết quả |
 | `-Days <số>` | `30` | Nhìn lại bao nhiêu ngày (event log, file mới) |
 | `-DefenderScan` | `Quick` | `None` / `Quick` (~3 phút) / `Custom` / `Full` (vài giờ) |
-| `-CustomScanPaths a,b` | Downloads, Desktop, Documents, AppData, Temp, Public, ProgramData | Thư mục cho `Custom` |
+| `-CustomScanPaths a,b` | Downloads, Desktop, Documents, AppData\Roaming, AppData\Local\Temp, AppData\Local\Programs, Public, ProgramData | Thư mục cho `Custom` |
 | `-SecretRoots a,b` | Desktop, Documents, Downloads | Nơi tìm file `.env`, khoá, chứng chỉ |
 | `-SecretDepth <số>` | `4` | Độ sâu khi tìm file bí mật |
 | `-FileHuntDepth <số>` | `6` | Độ sâu khi tìm file khả nghi |

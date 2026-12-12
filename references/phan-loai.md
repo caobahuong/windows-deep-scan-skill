@@ -100,6 +100,12 @@ nhưng ghi rõ lý do.
 - **`Get-MpPreference` không admin** trả về chuỗi "N/A: Must be an administrator…" trong `ExclusionPath`.
 - **`wmic`** không còn trên Windows 11 24H2+/Server 2025: dùng `Get-CimInstance`.
 - **`Get-AuthenticodeSignature`** lỗi với app execution alias (`WindowsApps\*.exe` trong `AppData\Local\Microsoft\WindowsApps`) và có thể giữ giá trị cũ nếu không reset biến. Luôn bọc try/catch và cache theo đường dẫn.
+- **Che bí mật (`Protect-Secret`):** thứ tự quy tắc quan trọng. Phải che `Bearer <token>` TRƯỚC quy tắc `authorization: <giá trị>`,
+  nếu không chỉ chữ "Bearer" bị che còn token lộ nguyên. Các dạng hay bị sót: `mysql -pMậtKhẩu` (dính liền), `ConvertTo-SecureString '…'`,
+  `net user <tên> <mật khẩu> /add`. Sửa xong thì thử lại bằng bộ câu mẫu trước khi dùng.
+- **Hạ mức PowerShell do AI/IDE chạy:** chỉ hạ khi một tiến trình cha **có chữ ký hợp lệ** khớp tên công cụ. Không hạ chỉ vì dòng lệnh
+  có chữ "vscode"/"claude": kẻ tấn công đặt tên đó dễ dàng.
+- **`-OutDir` tương đối:** `[IO.File]::WriteAllText` dùng thư mục hiện hành của tiến trình, khác thư mục của PowerShell. Luôn đổi sang đường dẫn tuyệt đối.
 - **Quét đệ quy thư mục dự án lớn** (`D:\Code`, `node_modules`) rất lâu, từng vượt 300 giây. Dùng walker có cắt tỉa (`Get-FilesPruned`) và chạy nền.
 - **PS 5.1:** không có `?:`, `??`, `&&`. File .ps1 có tiếng Việt phải lưu UTF-8 **có BOM**, nếu không chuỗi bị vỡ.
 - **IPv6:** lọc IP public phải loại cả `fe80::`, `fc00::/7`, `::1`, `::ffff:` mapped.

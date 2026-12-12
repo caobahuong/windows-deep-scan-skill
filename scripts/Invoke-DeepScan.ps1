@@ -40,6 +40,7 @@ if (-not $OutDir) {
   $OutDir = Join-Path ([Environment]::GetFolderPath('MyDocuments')) ('DeepScan-{0}-{1:yyyyMMdd-HHmmss}' -f $env:COMPUTERNAME, $script:StartTime)
 }
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
+$OutDir = (Resolve-Path -LiteralPath $OutDir).ProviderPath
 New-Item -ItemType Directory -Force -Path (Join-Path $OutDir 'raw') | Out-Null
 
 $script:Findings  = New-Object System.Collections.Generic.List[object]
@@ -99,9 +100,12 @@ function Get-RegValues([string]$Path) {
 function Limit-Text([string]$s, [int]$Max = 400) { if (-not $s) { return $s }; if ($s.Length -gt $Max) { return $s.Substring(0, $Max) + '…' }; $s }
 function Protect-Secret([string]$s) {
   if (-not $s) { return $s }
+  $s = $s -replace '(?i)\b(bearer|basic|negotiate|ntlm)\s+[A-Za-z0-9._~+/=-]{8,}', '$1 ***'
+  $s = $s -replace '(?i)(ConvertTo-SecureString\s+(-String\s+)?)("[^"]*"|''[^'']*''|\S+)', '$1***'
+  $s = $s -replace '(?i)(\bnet1?(\.exe)?\s+user\s+("[^"]+"|[^\s/]+)\s+)("[^"]*"|[^\s/]\S*)', '$1***'
+  $s = $s -replace '(?i)(\b(mysql|mysqldump|mysqladmin|mariadb|mariadb-dump)(\.exe)?\b[^|&;]*?\s-p)([^\s-]\S*)', '$1***'
   $s = $s -replace '(?i)((password|passwd|pwd|pass|token|secret|apikey|api[_-]?key|access[_-]?key|client[_-]?secret|auth|authorization|sig|signature|key)\s*[=:]\s*)("[^"]*"|''[^'']*''|\S+)', '$1***'
   $s = $s -replace '(?i)(\s-{1,2}(p|pw|pwd|pass|password|token|key|secret|apikey|api-key|auth)[\s=]+)("[^"]*"|\S+)', '$1***'
-  $s = $s -replace '(?i)(bearer\s+)\S+', '$1***'
   $s = $s -replace '://[^/\s:@]+:[^@\s/]+@', '://***:***@'
   $s = $s -replace '(?i)(\s-e(nc|ncodedcommand)?\s+)[A-Za-z0-9+/=]{20,}', '$1<base64 đã ẩn>'
   $s = $s -replace '(?i)(ghp|gho|github_pat|glpat|xox[baprs]|sk|pk|rk|AKIA|ASIA|AIza)[-_A-Za-z0-9]{12,}', '<token đã ẩn>'
@@ -295,7 +299,13 @@ Invoke-Section 'S03_TienTrinh' {
     }
     if ($n -match '^(powershell|pwsh)\.exe$' -and $cl -match $script:PsBadRx) {
       $chain = @(Get-Ancestry ([int]$o.PID)); $chainTxt = ($chain -join ' < ')
-      if (@($chain | Where-Object { $_ -match $script:AgentRx }).Count -gt 0 -or $cl -match '(?i)__claudeCodeScript|CLAUDE_CODE|vscode|JetBrains') {
+      $signedAgent = $false; $cur = $script:ProcById[[int]$o.PID]; $hop = 0
+      while ($cur -and $hop -lt 6 -and -not $signedAgent) {
+        $par = $script:ProcById[[int]$cur.ParentProcessId]; if (-not $par -or $par.ProcessId -eq $cur.ProcessId) { break }
+        if ($par.Name -match $script:AgentRx -and $par.ExecutablePath -and "$(Get-SigStatus $par.ExecutablePath)" -like 'Valid:*') { $signedAgent = $true }
+        $cur = $par; $hop++
+      }
+      if ($signedAgent) {
         Add-Finding 'Low' 'Mã độc' 'PowerShell tham số Bypass/-enc do công cụ AI/IDE khởi chạy' "PID $($o.PID), chuỗi cha: $chainTxt" 'Thường là terminal của IDE hoặc AI agent (Claude Code, Codex, Cursor…). Xác nhận chuỗi cha đúng là công cụ đó.' -Confidence 'Lành tính nhiều khả năng'
       } else {
         Add-Finding 'High' 'Mã độc' 'PowerShell đang chạy với tham số tải/giải mã/ẩn cửa sổ' "PID $($o.PID), chuỗi cha: $chainTxt. Dòng lệnh đã che bí mật, xem raw\S03_TienTrinh.json" 'Ghi cây tiến trình. Không kết thúc tiến trình khi chưa có người duyệt.' -Indicator
@@ -914,7 +924,7 @@ Invoke-Section 'S18_BeMatTanCong' {
   $r.RemoteDebugCmdline = $rdArgs
   $r.DockerApiTcp = [bool](Get-TcpConn 'Listen' | Where-Object { $_.LocalPort -in 2375,2376 })
   if ($r.DockerApiTcp) { Add-Finding 'High' 'Bề mặt tấn công' 'Docker API mở trên TCP 2375/2376' 'Ai vào được cổng này chạy được container với quyền host' 'Tắt "Expose daemon on tcp://localhost:2375" hoặc bật TLS.' }
-  $r.WSL = @(try { (wsl.exe -l -v 2>$null) | ForEach-Object { $_ -replace "`0", '' } | Where-Object { $_.Trim() } } catch { @() })
+  $r.WSL = @(if (Test-Path -LiteralPath "$env:windir\System32\wsl.exe") { try { (& "$env:windir\System32\wsl.exe" -l -v 2>$null) | ForEach-Object { $_ -replace "`0", '' } | Where-Object { $_.Trim() } } catch { @() } })
   $sshd = Get-Service sshd -ErrorAction SilentlyContinue; $r.Sshd = if ($sshd) { "$($sshd.Status)/$($sshd.StartType)" } else { 'not installed' }
   $ak = "$env:USERPROFILE\.ssh\authorized_keys"; $aak = "$env:ProgramData\ssh\administrators_authorized_keys"
   $r.AuthorizedKeys = if (Test-Path -LiteralPath $ak) { @(Get-Content -LiteralPath $ak | Where-Object { $_ -match '^\s*(ssh-|ecdsa-|sk-)' }).Count } else { 0 }
